@@ -1,6 +1,11 @@
 # Shared by every Oma app package. Each one ships its own copy of oma-update
 # in /usr/share/oma-apps/<app>/; /usr/local/bin/oma-update points at the
 # newest copy, so the command is there as long as any Oma app is installed.
+#
+# On Omarchy the packages also ship icon templates into
+# /usr/share/omarchy/icons/<set>/, so the app icons are drawn in the theme's
+# colors like Omarchy's own. Omarchy only redraws icons on a theme or icon set
+# switch, so the hook redraws them right away for every user of Omarchy.
 
 _oma_update_link() {
   best=""
@@ -22,15 +27,32 @@ _oma_update_link() {
   fi
 }
 
+_oma_icons_redraw() {
+  [ -x /usr/share/omarchy/bin/omarchy-theme-set-icons ] || return 0
+  for state in /home/*/.local/state/omarchy/current /root/.local/state/omarchy/current; do
+    [ -d "$state" ] || continue
+    home=${state%/.local/state/omarchy/current}
+    user=$(stat -c %U "$home") || continue
+    # Takes about a second; the timeout keeps a stuck draw from holding up pacman.
+    runuser -u "$user" -- env HOME="$home" OMARCHY_PATH=/usr/share/omarchy \
+      PATH="/usr/share/omarchy/bin:/usr/local/bin:/usr/bin" \
+      timeout 30 omarchy-theme-set-icons >/dev/null 2>&1 </dev/null || true
+  done
+  return 0
+}
+
 post_install() {
   _oma_update_link
+  _oma_icons_redraw
   echo "  Update all Oma apps later with: oma-update"
 }
 
 post_upgrade() {
   _oma_update_link
+  _oma_icons_redraw
 }
 
 post_remove() {
   _oma_update_link
+  _oma_icons_redraw
 }
